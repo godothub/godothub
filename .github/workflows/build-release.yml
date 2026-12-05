@@ -185,5 +185,5 @@ jobs:
           fi
 
           gh release create "$tag" "$apk" "$dmg" --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "GodotHub $RELEASE_VERSION" \
+            --target "$GITHUB_SHA" --title "$RELEASE_VERSION" \
             --notes $'- macOS Universal DMG for Apple silicon and Intel.\n- Signed Android APK for arm64 devices.'

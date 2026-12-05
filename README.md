@@ -2,7 +2,7 @@
 
 GodotHub helps you manage Godot projects, install multiple editor versions and export templates, and discover games, plugins, and assets from the community.
 
-[Official website](https://godothub.com/)
+[Official website](https://godothub.com)
 
 ## Download
 

@@ -64,6 +64,10 @@ jobs:
             runner: xcode-27
           - platform: android
             runner: ubuntu-24.04
+          - platform: linux-x64
+            runner: ubuntu-24.04
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
     env:
       RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
       RELEASE_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
@@ -128,7 +132,16 @@ jobs:
         run: |
           "$GITHUB_WORKSPACE/.github/tools/build-macos.sh" "$RUNNER_TEMP/release-macos"
 
-      - name: Upload signed installers
+      - name: Build and verify Linux packages
+        if: startsWith(matrix.platform, 'linux-')
+        shell: bash
+        working-directory: app
+        env:
+          LINUX_PLATFORM: ${{ matrix.platform }}
+        run: |
+          "$GITHUB_WORKSPACE/.github/tools/build-linux.sh" "${LINUX_PLATFORM#linux-}" "$RUNNER_TEMP/release-$LINUX_PLATFORM"
+
+      - name: Upload installers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: godothub-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}
@@ -154,18 +167,25 @@ jobs:
           set -euo pipefail
 
           tag="v$RELEASE_VERSION"
-          android_artifact="godothub-$RELEASE_VERSION-android"
-          macos_artifact="godothub-$RELEASE_VERSION-macos"
+          artifact_prefix="godothub-$RELEASE_VERSION"
           installers_dir="$RUNNER_TEMP/installers"
-          apk="$installers_dir/$android_artifact/godothub-$RELEASE_VERSION-android-arm64.apk"
-          dmg="$installers_dir/$macos_artifact/godothub-$RELEASE_VERSION-macos-universal.dmg"
+          installers=(
+            "$installers_dir/$artifact_prefix-android/$artifact_prefix-android-arm64.apk"
+            "$installers_dir/$artifact_prefix-macos/$artifact_prefix-macos-universal.dmg"
+            "$installers_dir/$artifact_prefix-linux-x64/$artifact_prefix-linux-x64.deb"
+            "$installers_dir/$artifact_prefix-linux-x64/$artifact_prefix-linux-x64.rpm"
+            "$installers_dir/$artifact_prefix-linux-arm64/$artifact_prefix-linux-arm64.deb"
+            "$installers_dir/$artifact_prefix-linux-arm64/$artifact_prefix-linux-arm64.rpm"
+          )
 
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "$android_artifact" --name "$macos_artifact" --dir "$installers_dir"
-          if [[ ! -s $apk || ! -s $dmg ]]; then
-            echo '::error::Both signed installers are required to publish the release.'
-            exit 1
-          fi
+            --pattern "$artifact_prefix-*" --dir "$installers_dir"
+          for installer in "${installers[@]}"; do
+            if [[ ! -s $installer ]]; then
+              echo "::error::Missing installer ${installer##*/}."
+              exit 1
+            fi
+          done
 
           repo_api="repos/$GITHUB_REPOSITORY"
           release_ids=$(gh api --paginate "$repo_api/releases?per_page=100" \
@@ -184,6 +204,6 @@ jobs:
             gh api --method DELETE "$repo_api/git/refs/tags/$tag" --silent
           fi
 
-          gh release create "$tag" "$apk" "$dmg" --repo "$GITHUB_REPOSITORY" \
+          gh release create "$tag" "${installers[@]}" --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "$RELEASE_VERSION" \
-            --notes $'- macOS Universal DMG for Apple silicon and Intel.\n- Signed Android APK for arm64 devices.'
+            --notes $'- macOS Universal DMG for Apple silicon and Intel.\n- Signed Android APK for arm64 devices.\n- Linux DEB and RPM packages for x64 and arm64.'

@@ -9,7 +9,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 sdk_dir=${ANDROID_HOME:?需要 Android SDK}
 tools_dir="$sdk_dir/build-tools/36.1.0"
-sdkmanager --install 'platforms;android-36' 'build-tools;36.1.0' \
+"$sdk_dir/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.1.0' \
     'ndk;28.2.13676358' 'ndk;29.0.14206865'
 
 for patch in "$PWD"/../vaos/patch/*.patch; do

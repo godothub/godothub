@@ -6,8 +6,11 @@ GodotHub helps you manage Godot projects, install multiple editor versions and e
 
 ## Download
 
-- **Windows** · [Microsoft Store](https://apps.microsoft.com/detail/9pfnm10997dc)
-- **Android** · [Google Play](https://play.google.com/store/apps/details?id=com.godothub.app)
+| OS | Store | Installer |
+| --- | --- | --- |
+| Windows | [Microsoft Store](https://apps.microsoft.com/detail/9pfnm10997dc) | — |
+| macOS | — | [Download](https://github.com/godothub/godothub/releases) |
+| Android | [Google Play](https://play.google.com/store/apps/details?id=com.godothub.app) | [Download](https://github.com/godothub/godothub/releases) |
 
 ## Screenshots
 

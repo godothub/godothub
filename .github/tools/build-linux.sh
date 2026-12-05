@@ -71,16 +71,17 @@ if [[ $(dpkg-deb -f "$deb_package" Package) != godothub ||
 fi
 
 sudo apt-get install -y --no-install-recommends "$deb_package"
-test "$(command -v godothub)" = /usr/bin/godothub
-help=$(xvfb-run -a timeout 30s godothub --help)
-grep -Fx 'GodotHub CLI' <<< "$help"
+command_path=$(command -v godothub)
+test "$command_path" -ef /usr/bin/godothub
+xvfb-run -a -e /dev/stderr timeout 30s godothub --help | grep -Fx 'GodotHub CLI'
 
 docker run --rm --mount "type=bind,src=$rpm_package,dst=/tmp/godothub.rpm,readonly" \
-    fedora:44 bash -euc '
+    fedora:44 bash -euo pipefail -c '
         dnf -y --setopt=install_weak_deps=False install /tmp/godothub.rpm xorg-x11-server-Xvfb mesa-dri-drivers
-        test "$(command -v godothub)" = /usr/bin/godothub
-        help=$(xvfb-run -a timeout 30s godothub --help)
-        grep -Fx "GodotHub CLI" <<< "$help"
+        command_path=$(command -v godothub)
+        echo "Installed godothub command: $command_path"
+        test "$command_path" -ef /usr/bin/godothub
+        xvfb-run -a -e /dev/stderr timeout 30s godothub --help | grep -Fx "GodotHub CLI"
     '
 
 mkdir -p "$output_dir"

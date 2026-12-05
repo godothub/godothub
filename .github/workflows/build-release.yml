@@ -1,0 +1,133 @@
+name: Build GodotHub
+run-name: GodotHub ${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 版本号（如 2.0.6，不带 v）
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.1'
+  VAOS_REVISION: 3d19800f0b34aa88d8829e2b6e03467bd0316d33
+
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      build_number: ${{ steps.release.outputs.build_number }}
+      app_revision: ${{ steps.release.outputs.app_revision }}
+    steps:
+      - name: Validate version and resolve app revision
+        id: release
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ secrets.MY_KET || secrets.MY_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ ! $RELEASE_VERSION =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]]; then
+            echo '::error::请输入不带 v 的版本号，格式如 2.0.6，次版本和修订版本各最多两位。'
+            exit 1
+          fi
+          build_number=$(( BASH_REMATCH[1] * 10000 + BASH_REMATCH[2] * 100 + BASH_REMATCH[3] ))
+          if (( build_number < 1 || build_number > 2100000000 )); then
+            echo '::error::版本号超出 Android versionCode 的有效范围。'
+            exit 1
+          fi
+          : "${GH_TOKEN:?请配置能读取 app 和 VAOS 的 MY_KET Secret}"
+          app_revision=$(gh api repos/godothub/app/git/ref/heads/main --jq .object.sha)
+          gh api "repos/abandoft/vaos/git/commits/$VAOS_REVISION" --silent
+          printf 'version=%s\nbuild_number=%s\napp_revision=%s\n' \
+            "$RELEASE_VERSION" "$build_number" "$app_revision" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.platform }}
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos
+            runner: xcode-27
+          - platform: android
+            runner: ubuntu-24.04
+    env:
+      RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+      RELEASE_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+    steps:
+      - name: Check out release workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: godothub/app
+          ref: ${{ needs.prepare.outputs.app_revision }}
+          path: app
+          token: ${{ secrets.MY_KET || secrets.MY_KEY }}
+          persist-credentials: false
+
+      - name: Check out VAOS
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: abandoft/vaos
+          ref: ${{ env.VAOS_REVISION }}
+          path: vaos
+          token: ${{ secrets.MY_KET || secrets.MY_KEY }}
+          submodules: ${{ matrix.platform == 'android' && 'recursive' || 'false' }}
+          persist-credentials: false
+
+      - name: Set app version
+        working-directory: app
+        shell: bash
+        run: |
+          awk -v version="$RELEASE_VERSION+$RELEASE_BUILD_NUMBER" '
+            /^version:/ { print "version: " version; ++seen; next }
+            { print }
+            END { if (seen != 1) exit 1 }
+          ' pubspec.yaml > pubspec.release.yaml
+          mv pubspec.release.yaml pubspec.yaml
+
+      - name: Set up Flutter
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          printf '%s\n' "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Build signed Android APK
+        if: matrix.platform == 'android'
+        shell: bash
+        working-directory: app
+        run: |
+          "$GITHUB_WORKSPACE/tool/build-android.sh" "$RUNNER_TEMP/release-android"
+
+      - name: Build and notarize macOS DMG
+        if: matrix.platform == 'macos'
+        shell: bash
+        working-directory: app
+        env:
+          MACOS_SIGNING_P12_BASE64: ${{ secrets.MACOS_SIGNING_P12_BASE64 }}
+          MACOS_SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+          MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+          MACOS_NOTARY_APP_PASSWORD: ${{ secrets.MACOS_NOTARY_APP_PASSWORD }}
+        run: |
+          "$GITHUB_WORKSPACE/tool/build-macos.sh" "$RUNNER_TEMP/release-macos"
+
+      - name: Upload signed installers
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: godothub-${{ needs.prepare.outputs.version }}-${{ matrix.platform }}
+          path: ${{ runner.temp }}/release-${{ matrix.platform }}/
+          if-no-files-found: error
+          compression-level: 0

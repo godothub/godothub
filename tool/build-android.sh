@@ -4,7 +4,7 @@ set -euo pipefail
 output_dir=${1:?需要指定产物目录}
 : "${RELEASE_VERSION:?缺少发布版本号}"
 : "${RELEASE_BUILD_NUMBER:?缺少构建编号}"
-export JAVA_HOME=${JAVA_HOME_17_X64:?需要 JDK 17}
+export JAVA_HOME=${JAVA_HOME_21_X64:?需要 JDK 21}
 export PATH="$JAVA_HOME/bin:$PATH"
 
 sdk_dir=${ANDROID_HOME:?需要 Android SDK}

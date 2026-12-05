@@ -12,6 +12,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ inputs.version }}
+  cancel-in-progress: false
+
 env:
   FLUTTER_VERSION: '3.50.1'
   VAOS_REVISION: 3d19800f0b34aa88d8829e2b6e03467bd0316d33
@@ -131,3 +135,55 @@ jobs:
           path: ${{ runner.temp }}/release-${{ matrix.platform }}/
           if-no-files-found: error
           compression-level: 0
+          overwrite: true
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Replace release for this version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          tag="v$RELEASE_VERSION"
+          android_artifact="godothub-$RELEASE_VERSION-android"
+          macos_artifact="godothub-$RELEASE_VERSION-macos"
+          installers_dir="$RUNNER_TEMP/installers"
+          apk="$installers_dir/$android_artifact/godothub-$RELEASE_VERSION-android-arm64.apk"
+          dmg="$installers_dir/$macos_artifact/godothub-$RELEASE_VERSION-macos-universal.dmg"
+
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "$android_artifact" --name "$macos_artifact" --dir "$installers_dir"
+          if [[ ! -s $apk || ! -s $dmg ]]; then
+            echo '::error::Both signed installers are required to publish the release.'
+            exit 1
+          fi
+
+          repo_api="repos/$GITHUB_REPOSITORY"
+          release_ids=$(gh api --paginate "$repo_api/releases?per_page=100" \
+            | jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id')
+          tag_exists=$(gh api "$repo_api/git/matching-refs/tags/$tag" \
+            | jq --arg ref "refs/tags/$tag" 'any(.[]; .ref == $ref)')
+
+          if [[ -n $release_ids ]]; then
+            while IFS= read -r release_id; do
+              echo "Deleting $tag release $release_id."
+              gh api --method DELETE "$repo_api/releases/$release_id" --silent
+            done <<< "$release_ids"
+          fi
+          if [[ $tag_exists == true ]]; then
+            echo "Deleting tag $tag."
+            gh api --method DELETE "$repo_api/git/refs/tags/$tag" --silent
+          fi
+
+          gh release create "$tag" "$apk" "$dmg" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GodotHub $RELEASE_VERSION" \
+            --notes $'- macOS Universal DMG for Apple silicon and Intel.\n- Signed Android APK for arm64 devices.'

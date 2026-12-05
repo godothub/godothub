@@ -17,6 +17,10 @@ for patch in "$PWD"/../vaos/patch/*.patch; do
     git -C ../vaos/third/NewBlackbox apply "$patch"
 done
 
+export GRADLE_USER_HOME="$RUNNER_TEMP/godothub-gradle"
+mkdir -p "$GRADLE_USER_HOME/init.d"
+cp "$(dirname -- "${BASH_SOURCE[0]}")/android-repositories.gradle" "$GRADLE_USER_HOME/init.d/"
+
 symbols_dir="$RUNNER_TEMP/android-symbols"
 flutter --no-version-check clean
 flutter --no-version-check pub get --enforce-lockfile

@@ -110,7 +110,7 @@ jobs:
         shell: bash
         working-directory: app
         run: |
-          "$GITHUB_WORKSPACE/tool/build-android.sh" "$RUNNER_TEMP/release-android"
+          "$GITHUB_WORKSPACE/.github/tools/build-android.sh" "$RUNNER_TEMP/release-android"
 
       - name: Build and notarize macOS DMG
         if: matrix.platform == 'macos'
@@ -122,7 +122,7 @@ jobs:
           MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
           MACOS_NOTARY_APP_PASSWORD: ${{ secrets.MACOS_NOTARY_APP_PASSWORD }}
         run: |
-          "$GITHUB_WORKSPACE/tool/build-macos.sh" "$RUNNER_TEMP/release-macos"
+          "$GITHUB_WORKSPACE/.github/tools/build-macos.sh" "$RUNNER_TEMP/release-macos"
 
       - name: Upload signed installers
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

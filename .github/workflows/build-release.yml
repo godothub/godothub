@@ -166,7 +166,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          tag="v$RELEASE_VERSION"
+          tag="$RELEASE_VERSION"
           artifact_prefix="godothub-$RELEASE_VERSION"
           installers_dir="$RUNNER_TEMP/installers"
           installers=(

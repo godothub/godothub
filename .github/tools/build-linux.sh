@@ -77,7 +77,7 @@ test "$command_path" -ef /usr/bin/godothub
 xvfb-run -a -e /dev/stderr timeout 30s godothub --help | grep -Fx 'GodotHub CLI'
 
 docker run --rm --mount "type=bind,src=$rpm_package,dst=/tmp/godothub.rpm,readonly" \
-    fedora:44 bash -euo pipefail -c '
+    registry.fedoraproject.org/fedora:44 bash -euo pipefail -c '
         dnf -y --setopt=install_weak_deps=False install /tmp/godothub.rpm xorg-x11-server-Xvfb mesa-dri-drivers
         grep -Fx "Name=GodotHub" /usr/share/applications/com.godothub.app.desktop
         command_path=$(command -v godothub)

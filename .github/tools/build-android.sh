@@ -24,14 +24,18 @@ cp "$(dirname -- "${BASH_SOURCE[0]}")/android-repositories.gradle" "$GRADLE_USER
 symbols_dir="$RUNNER_TEMP/android-symbols"
 flutter --no-version-check clean
 flutter --no-version-check pub get --enforce-lockfile
-ORG_GRADLE_PROJECT_godotHubPlayDistribution=false \
-    flutter --no-version-check build apk --release --no-pub \
+flutter --no-version-check build apk --flavor direct --release --no-pub \
     --target-platform android-arm64 --obfuscate --split-debug-info="$symbols_dir"
 
-apk=build/app/outputs/flutter-apk/app-release.apk
+apk=build/app/outputs/flutter-apk/app-direct-release.apk
 "$tools_dir/apksigner" verify "$apk"
 
 badging=$("$tools_dir/aapt" dump badging "$apk")
+if [[ $badging != *"package: name='com.godothub.app'"* ||
+      $badging != *"uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'"* ]]; then
+    echo '::error::请检查 Android 渠道。官网 APK 必须使用 GodotHub 包名并支持安装更新。'
+    exit 1
+fi
 if [[ $badging != *"versionCode='$RELEASE_BUILD_NUMBER' versionName='$RELEASE_VERSION'"* ]]; then
     echo '::error::APK 版本与输入版本不一致。'
     exit 1
